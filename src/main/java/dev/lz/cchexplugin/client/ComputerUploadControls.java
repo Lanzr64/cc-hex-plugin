@@ -1,6 +1,7 @@
 package dev.lz.cchexplugin.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.logging.LogUtils;
 import dan200.computercraft.client.gui.AbstractComputerScreen;
 import dev.lz.cchexplugin.CcHexPlugin;
 import net.minecraft.client.KeyMapping;
@@ -19,15 +20,19 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
 
 import java.nio.file.Path;
 import java.util.List;
 
 @Mod.EventBusSubscriber(modid = CcHexPlugin.MOD_ID, value = Dist.CLIENT)
 public final class ComputerUploadControls {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final Component OPEN_BUTTON = Component.translatable("gui.cc_hex_plugin.upload.open");
+    private static final Component EDITOR_BUTTON = Component.translatable("gui.cc_hex_plugin.editor.open");
     private static final int BUTTON_HEIGHT = 20;
     private static final int GAP = 6;
+    private static final int ROW_GAP = 4;
     private static final KeyMapping OPEN_UPLOAD = new KeyMapping(
         "key.cc_hex_plugin.upload", KeyConflictContext.GUI, InputConstants.Type.KEYSYM,
         GLFW.GLFW_KEY_F8, "key.categories.cc_hex_plugin"
@@ -48,7 +53,7 @@ public final class ComputerUploadControls {
     }
 
     @SubscribeEvent
-    public static void addUploadButton(ScreenEvent.Init.Post event) {
+    public static void addComputerButtons(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof AbstractComputerScreen<?> computer)) return;
 
         UploadFileBrowser active = browserFor(computer);
@@ -56,42 +61,83 @@ public final class ComputerUploadControls {
             active.resize(computer.getMinecraft(), computer.width, computer.height);
         }
 
-        Component label = OPEN_BUTTON;
-        int width = computer.getMinecraft().font.width(label) + 16;
-        int left = computer.getGuiLeft();
-        int top = computer.getGuiTop();
-        int right = left + computer.getXSize();
-        int bottom = top + computer.getYSize();
-        int rightSpace = computer.width - right;
-        int bottomSpace = computer.height - bottom;
-        int x;
-        int y = Math.max(1, top);
-        if (rightSpace >= width + 2) {
-            x = right + gap(rightSpace - width);
-        } else if (bottomSpace >= BUTTON_HEIGHT + 2 && computer.width >= width + 2) {
-            x = Math.max(1, Math.min(left, computer.width - width - 1));
-            y = bottom + gap(bottomSpace - BUTTON_HEIGHT);
-        } else if (rightSpace >= BUTTON_HEIGHT + 2) {
-            label = Component.literal("↑");
-            width = BUTTON_HEIGHT;
-            x = right + gap(rightSpace - width);
-        } else {
-            return;
+        var font = computer.getMinecraft().font;
+        int uploadWidth = font.width(OPEN_BUTTON) + 16;
+        boolean withEditor = DesktopEditor.isAvailable();
+        int width = withEditor ? Math.max(uploadWidth, font.width(EDITOR_BUTTON) + 16) : uploadWidth;
+        ActionArea area = actionArea(computer, width, withEditor ? 2 : 1);
+        if (area == null && withEditor) {
+            withEditor = false;
+            area = actionArea(computer, uploadWidth, 1);
         }
-        if (y + BUTTON_HEIGHT >= computer.height) return;
+        if (area == null) return;
 
-        event.addListener(Button.builder(label, button -> openBrowser(computer))
-            .bounds(x, y, width, BUTTON_HEIGHT)
+        event.addListener(Button.builder(area.compact() ? Component.literal("↑") : OPEN_BUTTON,
+                button -> openBrowser(computer))
+            .bounds(area.x(), area.y(), area.width(), BUTTON_HEIGHT)
             .createNarration(ignored -> Component.translatable("gui.narrate.button", OPEN_BUTTON))
             .tooltip(Tooltip.create(Component.translatable(
                 "gui.cc_hex_plugin.upload.shortcut", OPEN_UPLOAD.getTranslatedKeyMessage()
             )))
             .build());
+        if (withEditor) {
+            boolean compact = area.compact();
+            Component label = compact ? Component.literal("✎") : EDITOR_BUTTON;
+            event.addListener(Button.builder(label, button -> openEditor(computer, button, label, compact))
+                .bounds(area.x(), area.y() + BUTTON_HEIGHT + ROW_GAP, area.width(), BUTTON_HEIGHT)
+                .createNarration(ignored -> Component.translatable("gui.narrate.button", EDITOR_BUTTON))
+                .tooltip(Tooltip.create(EDITOR_BUTTON))
+                .build());
+        }
+    }
+
+    private static ActionArea actionArea(AbstractComputerScreen<?> computer, int width, int rows) {
+        int left = computer.getGuiLeft();
+        int right = left + computer.getXSize();
+        int bottom = computer.getGuiTop() + computer.getYSize();
+        int rightSpace = computer.width - right;
+        int bottomSpace = computer.height - bottom;
+        int stackHeight = rows * BUTTON_HEIGHT + (rows - 1) * ROW_GAP;
+        if (computer.height < stackHeight + 2) return null;
+        int y = Math.max(1, Math.min(computer.getGuiTop(), computer.height - stackHeight - 1));
+        if (rightSpace >= width + 2) {
+            return new ActionArea(right + gap(rightSpace - width), y, width, false);
+        }
+        if (bottomSpace >= stackHeight + 2 && computer.width >= width + 2) {
+            int x = Math.max(1, Math.min(left, computer.width - width - 1));
+            return new ActionArea(x, bottom + gap(bottomSpace - stackHeight), width, false);
+        }
+        if (rightSpace >= BUTTON_HEIGHT + 2) {
+            return new ActionArea(right + gap(rightSpace - BUTTON_HEIGHT), y, BUTTON_HEIGHT, true);
+        }
+        return null;
     }
 
     private static int gap(int remaining) {
         return Math.min(GAP, remaining / 2);
     }
+
+    private static void openEditor(AbstractComputerScreen<?> computer, Button button, Component label, boolean compact) {
+        Minecraft minecraft = computer.getMinecraft();
+        Component opening = Component.translatable("gui.cc_hex_plugin.editor.opening");
+        button.active = false;
+        button.setMessage(compact ? Component.literal("…") : opening);
+        button.setTooltip(Tooltip.create(opening));
+        DesktopEditor.open(minecraft).whenComplete((ignored, error) -> minecraft.execute(() -> {
+            button.active = true;
+            button.setMessage(label);
+            if (error == null) {
+                button.setTooltip(Tooltip.create(EDITOR_BUTTON));
+                return;
+            }
+            LOGGER.warn("Could not open HexCast Editor", error);
+            Component failure = Component.translatable("gui.cc_hex_plugin.editor.failed");
+            button.setTooltip(Tooltip.create(failure));
+            if (minecraft.player != null) minecraft.player.displayClientMessage(failure, false);
+        }));
+    }
+
+    private record ActionArea(int x, int y, int width, boolean compact) {}
 
     @SubscribeEvent
     public static void renderBrowser(ScreenEvent.Render.Post event) {

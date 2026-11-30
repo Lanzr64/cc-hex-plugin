@@ -18,6 +18,12 @@
 
 文件由 CC:Tweaked 导入到电脑 shell 的当前目录。要更新编译器的 `hexMap`，先在电脑里执行 `cd /hcc`。同名文件的覆盖确认会出现在电脑终端中。快捷键可在 Minecraft 的按键设置中修改。
 
+## Windows 桌面编辑器
+
+包含编辑器的 Mod JAR 会在 Windows x64 客户端的 CC 窗口外提供「打开编辑器」，位于「上传文件」下方。编辑器从当前 F9 工作区打开脚本。首次启动时，Mod 会把编辑器解包到该游戏实例的 `.cc-hex-editor` 目录，之后复用缓存。编辑器使用系统的 WebView2 Runtime，缺少时会提示打开微软官方下载页。
+
+构建含编辑器的 JAR 时，在相邻的 `vscode-extension-hexcompiler/desktop` 目录使用 Node.js 和 .NET SDK 依次运行 `npm ci`、`npm run package:win` 和 `npm run bundle:mod`，然后构建 Mod。如果 ZIP 放在其他目录，可用 `gradlew.bat build "-PdesktopEditorZip=D:\path\HexCast-Editor-win-x64.zip"` 指定它。缺少 ZIP 时仍可构建只含 Java 功能的开发版。
+
 ## 全局 `hexIota` API
 
 每台 CC 计算机都有全局 `hexIota` API。库存通过相对于电脑的方位名指定：`top`、`bottom`、`front`、`back`、`left`、`right`，例如正上方箱子是 `"top"`。CC:Tweaked 1.114.0 的全局 API 上下文无法取得 `peripheral.getNames()` 中的外设对象，因此本版本通过世界坐标查找紧邻电脑的库存；有线网络名称（如 `"minecraft:chest_0"`）暂不支持。方法不会加到 `peripheral.wrap(name)` 返回的库存对象上。

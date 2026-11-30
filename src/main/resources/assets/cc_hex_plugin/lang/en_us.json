@@ -1,5 +1,8 @@
 {
   "gui.cc_hex_plugin.upload.open": "Upload file",
+  "gui.cc_hex_plugin.editor.open": "Open Editor",
+  "gui.cc_hex_plugin.editor.opening": "Opening…",
+  "gui.cc_hex_plugin.editor.failed": "Could not start HexCast Editor. See the client log for details.",
   "gui.cc_hex_plugin.upload.shortcut": "Open file upload (%s)",
   "gui.cc_hex_plugin.upload.title": "Upload hex files",
   "gui.cc_hex_plugin.upload.search": "Search filenames",

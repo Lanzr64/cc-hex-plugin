@@ -158,11 +158,35 @@ dependencies {
     // http://www.gradle.org/docs/current/userguide/dependency_management.html
 }
 
+def desktopEditorZipOption = providers.gradleProperty('desktopEditorZip')
+def desktopEditorZip = desktopEditorZipOption.map { file(it) }.getOrElse(
+    file('../vscode-extension-hexcompiler/desktop/release/HexCast-Editor-win-x64.zip'))
+
 // This block of code expands all declared replace properties in the specified resource targets.
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
 tasks.named('processResources', ProcessResources).configure {
+    doFirst {
+        if (!desktopEditorZip.isFile()) {
+            if (desktopEditorZipOption.isPresent()) {
+                throw new GradleException("HexCast Editor bundle was not found: ${desktopEditorZip}")
+            }
+            logger.lifecycle('Building without the desktop editor bundle. Set -PdesktopEditorZip to include it.')
+        } else {
+            new java.util.zip.ZipFile(desktopEditorZip).withCloseable { zip ->
+                def folder = 'HexCast Editor-webview2-win-x64/'
+                if (['HexCast Editor.exe', 'dist/index.html'].any { zip.getEntry(folder + it) == null }) {
+                    throw new GradleException("Expected a WebView2 editor bundle: ${desktopEditorZip}")
+                }
+            }
+        }
+    }
+    from(desktopEditorZip) {
+        into 'cc-hex-plugin'
+        rename { 'desktop-editor-win-x64.zip' }
+    }
+
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,

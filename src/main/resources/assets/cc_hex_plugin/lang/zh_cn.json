@@ -1,5 +1,8 @@
 {
   "gui.cc_hex_plugin.upload.open": "上传文件",
+  "gui.cc_hex_plugin.editor.open": "打开编辑器",
+  "gui.cc_hex_plugin.editor.opening": "正在打开…",
+  "gui.cc_hex_plugin.editor.failed": "无法启动 HexCast 编辑器。详情见客户端日志。",
   "gui.cc_hex_plugin.upload.shortcut": "打开文件上传（%s）",
   "gui.cc_hex_plugin.upload.title": "上传 hex 文件",
   "gui.cc_hex_plugin.upload.search": "搜索文件名",
