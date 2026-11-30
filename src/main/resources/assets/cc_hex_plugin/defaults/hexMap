@@ -1,0 +1,29 @@
+--[[
+    this file is use to provide mapping tables for other tools
+]]
+function genRegex(str) return "^[\t ]*"..str.."[\t ]*\r?$" end
+
+hexMap = { -- add pattern table to this tables
+    ["me"] = "qaq", -- Mind's Reflection
+    ["pos"] = "aa", -- Compass' Purification
+    ["sight"] = "wa",-- Alidade's Purification
+    ["rayCast_getEntity"] = "weaqa",
+    ["rayCast_getBlock"] = "wqaawdd",
+    ["rayCast_getBlockRule"] = "weddwaa",
+    -- Do not modify the following definitions.
+    ["{"] = "qqq",
+    ["}"] = "eee",
+    ["+"] = "waaw",
+    ["-"] = "wddw",
+    ["*"] = "waqaw",
+    ["/"] = "wdedw",
+}
+rawMap = { -- add raw iota table to this tables
+    ["demopos_"] = {["y"]=68.620000004768,["x"]=-89.37155533412,["z"]=-185.44644438205},
+}
+
+preMap = {
+    ["include"] = genRegex("@include[ ]+([/.%w_]+)"),
+    ["func"] = genRegex("@func[ ]+([%w_]+[\t ]*%(.*%))"),
+    ["end"] = genRegex("@end"),
+}

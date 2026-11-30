@@ -1,6 +1,22 @@
 # CC Hex Inventory Bridge
 
-Minecraft 1.20.1 / Forge 47 的服务端功能 mod。需要服务端已有 CC:Tweaked 1.114.0 与 Hex Casting 0.11.1；玩家客户端照常安装这两个内容 mod，但不需要安装本桥接 mod。本 mod 不注册新方块、物品或实体。
+适用于 Minecraft 1.20.1 / Forge 47，需要 CC:Tweaked 1.114.0 与 Hex Casting 0.11.1。同一个 JAR 可以装在服务端以提供 `hexIota` API，也可以由玩家选装以使用图案编辑与文件上传界面。
+
+## 客户端图案编辑
+
+进入世界后按默认快捷键 `F9` 打开编辑器。「所有图案映射」按来源 Mod 和手册分类组织图案，可搜索图案名称、目录名称、动作 ID 或转角。点击目录展开，点击图案查看右侧预览。分类沿用 Hex Book 和附属 Mod 的 Patchouli 手册，没有可识别手册条目的图案列在对应来源的「未分类」中。
+
+在「所有图案映射」中输入关键字可添加映射，在「hexMap 编辑」中可搜索、重命名和删除已有映射。回车暂存映射名，点击每行右侧的「删除」暂存删除，再用顶部「保存」统一写入工作区中的 `hexMap`。首次保存使用随包模板，覆盖已有映射前需要确认。映射值只保存转角序列。存在未保存的修改时，退出或切换目录都可选择保存、抛弃或取消。
+
+默认工作区是当前实例中的 `hexcastcompiler` 目录。F9 左上方显示工作区路径，鼠标悬停可查看被截短的完整路径。「选择目录」可更换工作区，选择会保存在当前实例的配置中。「打开目录」会在系统文件管理器中打开工作区。右侧预览使用 Hex Casting 的原生卷轴渲染。使用 Hex Casting 0.11.4 时，按住 `Ctrl` 可以查看从起点到终点的笔顺渐变。
+
+副手拿到对应的远古卷轴时，客户端会记录卓越法术的画法，之后可在编辑器里选用。记录由当前实例共享，保存在实例的 `hexcastcompiler/learned-patterns.json`，按单人存档或多人服务器地址区分。若服务器用同一地址更换存档，重新持有该服的卷轴即可更新相应记录。快捷键可在 Minecraft 的按键设置中修改。
+
+## 客户端上传文件
+
+打开 CC 电脑或海龟的操作窗口，点击窗口外的「上传文件」按钮，或按默认快捷键 `F8`。上传界面读取 F9 编辑器当前工作区顶层的 `hexMap` 和 `.hex` 文件，可按文件名搜索，选中文件后点击「上传」。首次打开时会创建缺少的默认工作区。
+
+文件由 CC:Tweaked 导入到电脑 shell 的当前目录。要更新编译器的 `hexMap`，先在电脑里执行 `cd /hcc`。同名文件的覆盖确认会出现在电脑终端中。快捷键可在 Minecraft 的按键设置中修改。
 
 ## 全局 `hexIota` API
 
@@ -29,7 +45,7 @@ print("已复制", iota.type)
 
 ## 构建
 
-项目 `libs/` 中的 Hex Casting JAR 仅作开发期 API 依赖，不打包进本 mod。构建时 Gradle 会从 SquidDev Maven 取得 CC:Tweaked API。依照本机环境约定，将 Java 与 Gradle 缓存放在 `D:\ENV`：
+项目 `libs/` 中的 Hex Casting JAR 仅作开发期 API 依赖。构建时 Gradle 会从 SquidDev Maven 取得 CC:Tweaked API 和 Forge 实现。依照本机环境约定，将 Java 与 Gradle 缓存放在 `D:\ENV`：
 
 ```powershell
 $env:JAVA_HOME='D:\ENV\jdk\jdk-17.0.20.1+1'
