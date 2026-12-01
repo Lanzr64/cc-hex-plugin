@@ -3,6 +3,7 @@ package dev.lz.cchexplugin.client;
 import com.mojang.logging.LogUtils;
 import dan200.computercraft.client.gui.AbstractComputerScreen;
 import dan200.computercraft.shared.computer.core.ComputerFamily;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,9 +19,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 final class UploadFileBrowser extends Screen {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -45,10 +51,14 @@ final class UploadFileBrowser extends Screen {
     private final Path directory;
     private final GuiEventListener previousFocus;
     private final Palette palette;
-    private List<Path> files = List.of();
+    private final Set<Path> expanded = new HashSet<>();
+    private final Set<Path> collapsedResults = new HashSet<>();
+    private List<WorkspaceEntry> entries = List.of();
     private Path selected;
     private Component error;
     private String query = "";
+    private boolean started;
+    private boolean loading;
     private FileList list;
     private EditBox search;
     private Button cancel;
@@ -64,7 +74,6 @@ final class UploadFileBrowser extends Screen {
         this.directory = directory.toAbsolutePath().normalize();
         this.previousFocus = previousFocus;
         this.palette = computer.getMenu().getFamily() == ComputerFamily.ADVANCED ? ADVANCED : NORMAL;
-        readDirectory();
     }
 
     AbstractComputerScreen<?> computer() {
@@ -75,40 +84,93 @@ final class UploadFileBrowser extends Screen {
         return previousFocus;
     }
 
-    private boolean readDirectory() {
-        try {
-            Files.createDirectories(directory);
-            try (var entries = Files.list(directory)) {
-                files = entries.filter(UploadFileBrowser::isUploadable)
-                    .sorted(Comparator.comparing(UploadFileBrowser::fileName, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(UploadFileBrowser::fileName))
-                    .toList();
+    private void loadWorkspace(Component previousError, boolean initial) {
+        loading = true;
+        upload.active = false;
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                Files.createDirectories(directory);
+                return readDirectory(directory);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
-            error = null;
-            return true;
-        } catch (IOException | UncheckedIOException e) {
-            LOGGER.warn("Could not read the HexCastCompiler workspace {}", directory, e);
-            files = List.of();
-            error = label("read_failed");
-            return false;
+        }, Util.ioPool()).whenCompleteAsync((result, failure) -> {
+            loading = false;
+            if (failure == null) {
+                entries = result;
+                error = previousError;
+            } else {
+                LOGGER.warn("Could not read the HexCastCompiler workspace {}", directory, failure);
+                entries = List.of();
+                error = label("read_failed");
+            }
+            if (initial && panelHeight() != panelHeight) resize(minecraft, width, height);
+            else list.loadFiles(false);
+        }, minecraft);
+    }
+
+    private static List<WorkspaceEntry> readDirectory(Path folder) throws IOException {
+        List<Path> paths;
+        try (var stream = Files.list(folder)) {
+            paths = stream.toList();
         }
+        List<WorkspaceEntry> result = new ArrayList<>();
+        for (Path path : paths) {
+            var attributes = attributes(path);
+            if (attributes == null || attributes.isOther()) continue;
+            if (attributes.isDirectory()) {
+                String name = fileName(path);
+                if (name.startsWith(".") || name.equalsIgnoreCase("node_modules")) continue;
+                List<WorkspaceEntry> children;
+                try { children = readDirectory(path); }
+                catch (IOException | UncheckedIOException | SecurityException e) {
+                    LOGGER.debug("Could not read the HexCastCompiler directory {}", path, e);
+                    children = List.of();
+                }
+                result.add(new WorkspaceEntry(path, children));
+            } else if (attributes.isRegularFile() && isUploadableName(path)) {
+                result.add(new WorkspaceEntry(path, null));
+            }
+        }
+        result.sort(Comparator.comparing(WorkspaceEntry::isFile)
+            .thenComparing(entry -> fileName(entry.path()), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(entry -> fileName(entry.path())));
+        return result;
     }
 
     private static String fileName(Path file) {
         return file.getFileName().toString();
     }
 
-    private static boolean isUploadable(Path file) {
+    private static BasicFileAttributes attributes(Path path) {
+        try { return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); }
+        catch (IOException | SecurityException e) { return null; }
+    }
+
+    private static boolean isUploadableName(Path file) {
         String name = fileName(file);
-        return (name.equals("hexMap") || name.toLowerCase(Locale.ROOT).endsWith(".hex"))
-            && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS);
+        return name.equals("hexMap") || name.toLowerCase(Locale.ROOT).endsWith(".hex");
+    }
+
+    private boolean isAvailable(Path file) {
+        if (!file.startsWith(directory) || !isUploadableName(file)
+            || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !Files.isReadable(file)) return false;
+        for (Path parent = file.getParent(); !parent.equals(directory); parent = parent.getParent()) {
+            var attributes = attributes(parent);
+            if (attributes == null || !attributes.isDirectory() || attributes.isOther()) return false;
+        }
+        return true;
+    }
+
+    private int panelHeight() {
+        int rows = Math.min(12, Math.max(5, entries.size()));
+        return Math.min(height - 16, LIST_TOP + 4 + rows * ROW_HEIGHT + FOOTER_HEIGHT);
     }
 
     @Override
     protected void init() {
         panelWidth = Math.min(width - 16, 334);
-        int rows = Math.min(12, Math.max(5, files.size()));
-        panelHeight = Math.min(height - 16, LIST_TOP + 4 + rows * ROW_HEIGHT + FOOTER_HEIGHT);
+        panelHeight = panelHeight();
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
@@ -128,6 +190,7 @@ final class UploadFileBrowser extends Screen {
         search.setValue(query);
         search.setResponder(value -> {
             query = value;
+            collapsedResults.clear();
             list.loadFiles(true);
         });
 
@@ -136,6 +199,10 @@ final class UploadFileBrowser extends Screen {
         addRenderableWidget(cancel);
         addRenderableWidget(upload);
         setInitialFocus(search);
+        if (!started) {
+            started = true;
+            loadWorkspace(null, true);
+        }
     }
 
     @Override
@@ -144,13 +211,12 @@ final class UploadFileBrowser extends Screen {
     }
 
     private void uploadSelected() {
-        if (selected == null) return;
+        if (selected == null || loading) return;
 
-        if (!isUploadable(selected) || !Files.isReadable(selected)) {
+        if (!isAvailable(selected)) {
             String name = fileName(selected);
             selected = null;
-            if (readDirectory()) error = label("file_unavailable", name);
-            list.loadFiles(false);
+            loadWorkspace(label("file_unavailable", name), false);
             return;
         }
         ComputerUploadControls.upload(this, selected);
@@ -175,14 +241,14 @@ final class UploadFileBrowser extends Screen {
         graphics.fill(x, footerTop, x + textWidth, footerTop + 1, DIVIDER);
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        if (list.children().isEmpty() && error == null) {
-            graphics.drawWordWrap(font, label(files.isEmpty() ? "empty" : "no_results"),
+        if (list.children().isEmpty() && (loading || error == null)) {
+            graphics.drawWordWrap(font, label(loading ? "loading" : entries.isEmpty() ? "empty" : "no_results"),
                 x + 5, top + LIST_TOP + 6, textWidth - 10, MUTED);
         }
 
         int statusY = cancel.getY() + 5;
         int statusWidth = cancel.getX() - x - 7;
-        Component footer = error != null ? error : label("file_count", list.children().size());
+        Component footer = error != null ? error : label("file_count", list.visibleFiles);
         graphics.drawString(font, fit(footer.getString(), statusWidth), x, statusY, error == null ? MUTED : WARNING);
         if (error != null && font.width(error) > statusWidth && mouseX >= x && mouseX < x + statusWidth
             && mouseY >= statusY && mouseY < statusY + font.lineHeight) {
@@ -216,6 +282,10 @@ final class UploadFileBrowser extends Screen {
 
     private record Palette(int face, int highlight, int shadow, int accent, int selection) {}
 
+    private record WorkspaceEntry(Path path, List<WorkspaceEntry> children) {
+        boolean isFile() { return children == null; }
+    }
+
     private final class TerminalButton extends Button {
         private final boolean primary;
 
@@ -237,6 +307,8 @@ final class UploadFileBrowser extends Screen {
     }
 
     private final class FileList extends ObjectSelectionList<FileEntry> {
+        private int visibleFiles;
+
         FileList() {
             super(UploadFileBrowser.this.minecraft, panelWidth - 2 * PADDING, UploadFileBrowser.this.height,
                 UploadFileBrowser.this.top + LIST_TOP, UploadFileBrowser.this.top + panelHeight - FOOTER_HEIGHT,
@@ -254,22 +326,83 @@ final class UploadFileBrowser extends Screen {
             setFocused(null);
             clearEntries();
             setSelected(null);
-            String needle = query.strip().toLowerCase(Locale.ROOT);
-            for (Path file : files) {
-                if (!fileName(file).toLowerCase(Locale.ROOT).contains(needle)) continue;
-                FileEntry entry = new FileEntry(file);
+            String needle = query.strip().replace('\\', '/').toLowerCase(Locale.ROOT);
+            List<FileEntry> rows = new ArrayList<>();
+            for (WorkspaceEntry entry : entries) append(rows, entry, 0, needle);
+            visibleFiles = 0;
+            for (FileEntry entry : rows) {
                 addEntry(entry);
-                if (file.equals(previous)) setSelected(entry);
+                if (entry.node.isFile()) visibleFiles++;
+                if (entry.node.path().equals(previous)) setSelected(entry);
             }
             setScrollAmount(scroll);
             if (resetScroll && getSelected() != null) ensureVisible(getSelected());
         }
 
+        private void append(List<FileEntry> rows, WorkspaceEntry node, int depth, String needle) {
+            boolean matching = relativePath(node.path()).toLowerCase(Locale.ROOT).contains(needle);
+            if (node.isFile()) {
+                if (matching) rows.add(new FileEntry(node, depth, false));
+                return;
+            }
+            var path = node.path();
+            boolean searching = !needle.isEmpty();
+            boolean open = searching ? !collapsedResults.contains(path) : expanded.contains(path);
+            int row = rows.size();
+            rows.add(new FileEntry(node, depth, open));
+            if (open || searching) {
+                for (WorkspaceEntry child : node.children()) append(rows, child, depth + 1, needle);
+            }
+            if (!matching && rows.size() == row + 1) rows.remove(row);
+            else if (!open) rows.subList(row + 1, rows.size()).clear();
+        }
+
+        private void toggleFolder(FileEntry entry) {
+            var path = entry.node.path();
+            if (query.isBlank()) {
+                if (entry.open) expanded.remove(path);
+                else expanded.add(path);
+            } else {
+                if (entry.open) collapsedResults.add(path);
+                else collapsedResults.remove(path);
+            }
+            loadFiles(false);
+            for (FileEntry row : children()) {
+                if (!row.node.path().equals(path)) continue;
+                setSelected(row);
+                setFocused(row);
+                break;
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(double x, double y, int button) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && isMouseOver(x, y)) {
+                FileEntry entry = getEntryAtPosition(x, y);
+                if (entry != null && !entry.node.isFile()) {
+                    toggleFolder(entry);
+                    return true;
+                }
+            }
+            return super.mouseClicked(x, y, button);
+        }
+
+        @Override
+        public boolean keyPressed(int key, int scanCode, int modifiers) {
+            FileEntry row = getSelected();
+            if (row != null && !row.node.isFile() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_SPACE
+                || (key == GLFW.GLFW_KEY_LEFT && row.open) || (key == GLFW.GLFW_KEY_RIGHT && !row.open))) {
+                toggleFolder(row);
+                return true;
+            }
+            return super.keyPressed(key, scanCode, modifiers);
+        }
+
         @Override
         public void setSelected(FileEntry entry) {
             super.setSelected(entry);
-            selected = entry == null ? null : entry.file;
-            upload.active = entry != null;
+            selected = entry == null || !entry.node.isFile() ? null : entry.node.path();
+            upload.active = selected != null && !loading;
         }
 
         @Override
@@ -283,11 +416,19 @@ final class UploadFileBrowser extends Screen {
         }
     }
 
-    private final class FileEntry extends ObjectSelectionList.Entry<FileEntry> {
-        private final Path file;
+    private String relativePath(Path path) {
+        return directory.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
+    }
 
-        FileEntry(Path file) {
-            this.file = file;
+    private final class FileEntry extends ObjectSelectionList.Entry<FileEntry> {
+        private final WorkspaceEntry node;
+        private final int depth;
+        private final boolean open;
+
+        FileEntry(WorkspaceEntry node, int depth, boolean open) {
+            this.node = node;
+            this.depth = depth;
+            this.open = open;
         }
 
         @Override
@@ -298,9 +439,13 @@ final class UploadFileBrowser extends Screen {
                 graphics.fill(x, y - 1, x + rowWidth, y + ROW_HEIGHT - 2,
                     current ? palette.selection() : 0xff242a24);
             }
-            if (current) graphics.drawString(font, ">", x + 3, y + 1, palette.accent(), false);
-            graphics.drawString(font, fit(fileName(file), rowWidth - 18), x + 14, y + 1,
-                current ? palette.accent() : TEXT, false);
+            int indent = Math.min(depth * 10, Math.max(0, rowWidth - 68));
+            if (!node.isFile() || current) {
+                String marker = node.isFile() ? ">" : open ? "-" : "+";
+                graphics.drawString(font, marker, x + indent + 3, y + 1, palette.accent(), false);
+            }
+            graphics.drawString(font, fit(fileName(node.path()), rowWidth - indent - 18), x + indent + 14, y + 1,
+                current || !node.isFile() ? palette.accent() : TEXT, false);
         }
 
         @Override
@@ -312,7 +457,8 @@ final class UploadFileBrowser extends Screen {
 
         @Override
         public Component getNarration() {
-            return Component.literal(fileName(file));
+            String name = relativePath(node.path());
+            return node.isFile() ? Component.literal(name) : label(open ? "directory_expanded" : "directory_collapsed", name);
         }
     }
 }
