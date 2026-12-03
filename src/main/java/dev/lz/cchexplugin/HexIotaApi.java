@@ -1,14 +1,20 @@
 package dev.lz.cchexplugin;
 
+import at.petrak.hexcasting.api.utils.HexUtils;
+import dan200.computercraft.api.component.ComputerComponents;
 import dan200.computercraft.api.lua.IComputerSystem;
 import dan200.computercraft.api.lua.IArguments;
 import dan200.computercraft.api.lua.ILuaAPI;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
 import dan200.computercraft.api.peripheral.IPeripheral;
+import dan200.computercraft.shared.pocket.core.PocketBrain;
+import dan200.computercraft.shared.pocket.items.PocketComputerItem;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -20,7 +26,7 @@ import net.minecraftforge.items.wrapper.InvWrapper;
 
 import java.util.Map;
 
-/** Global Lua API for Iota operations on inventories visible to this computer. */
+/** Global Lua API for Iota operations on inventories and items held alongside a pocket computer. */
 public final class HexIotaApi implements ILuaAPI {
     private final IComputerSystem computer;
 
@@ -59,6 +65,43 @@ public final class HexIotaApi implements ILuaAPI {
     @LuaFunction(mainThread = true)
     public final Object[] writeIota(IArguments args) throws LuaException {
         return write(args.getString(0), args.getInt(1), snbt(args.get(2)), false);
+    }
+
+    @LuaFunction(mainThread = true)
+    public final Object[] readOtherHandIota() throws LuaException {
+        HandTarget target = otherHandTarget();
+        ServerPlayer player = target.player();
+        return IotaService.read(player.getItemInHand(target.hand()), player.serverLevel());
+    }
+
+    @LuaFunction(mainThread = true)
+    public final Object[] writeOtherHandIota(IArguments args) throws LuaException {
+        HandTarget target = otherHandTarget();
+        ServerPlayer player = target.player();
+        InteractionHand hand = target.hand();
+        return IotaService.write(player.getItemInHand(hand), player.serverLevel(), snbt(args.get(0)), false, updated -> {
+            player.setItemInHand(hand, updated);
+            player.getInventory().setChanged();
+        });
+    }
+
+    @LuaFunction(mainThread = true)
+    public final Object[] cast(IArguments args) throws LuaException {
+        HandTarget target = otherHandTarget();
+        return PocketCastEnv.cast(target.player(), HexUtils.otherHand(target.hand()), snbt(args.get(0)));
+    }
+
+    private HandTarget otherHandTarget() throws LuaException {
+        if (!(computer.getComponent(ComputerComponents.POCKET) instanceof PocketBrain pocket))
+            throw new LuaException("not_pocket_computer");
+        if (!(pocket.getEntity() instanceof ServerPlayer player)
+            || player.serverLevel().getServer().getPlayerList().getPlayer(player.getUUID()) != player)
+            throw new LuaException("pocket_not_carried_by_player");
+        if (PocketComputerItem.isServerComputer(pocket.computer(), player.getMainHandItem()))
+            return new HandTarget(player, InteractionHand.OFF_HAND);
+        if (PocketComputerItem.isServerComputer(pocket.computer(), player.getOffhandItem()))
+            return new HandTarget(player, InteractionHand.MAIN_HAND);
+        throw new LuaException("pocket_not_in_hand");
     }
 
     private static String snbt(Object value) throws LuaException {
@@ -132,4 +175,6 @@ public final class HexIotaApi implements ILuaAPI {
     }
 
     private record InventoryTarget(IItemHandler handler, ServerLevel level, Runnable markChanged) {}
+
+    private record HandTarget(ServerPlayer player, InteractionHand hand) {}
 }

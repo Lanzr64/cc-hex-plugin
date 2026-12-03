@@ -49,6 +49,41 @@ print("已复制", iota.type)
 
 `value` 可以是 `readIota` 返回的 `{type, snbt}` 表，也可以直接是其中的 `snbt` 字符串。`snbt` 是 Hex Casting 序列化后的完整 Iota NBT。读取支持已安装模组能够反序列化的 Iota；写入支持基础的 null、garbage、数字、布尔、向量、图案和由这些值组成的列表。其他类型会返回 `unsupported_iota_type`，避免通过原始 NBT 伪造扩展模组的受限数据。写入限制输入长度为 262144 字符。此表与 Ducky Peripherals 接受的 Lua Iota 表结构不同。
 
+### 掌上电脑读写另一只手
+
+从 1.0.5 起，玩家一手拿掌上电脑，另一手拿焦点，即可用 `hexIota` 直接读写 Iota。掌上电脑可以拿在主手或副手，两只手对调后也能继续使用。多人游戏只需服务端安装 `cc_hex_plugin` 即可使用，客户端可以选装本插件以使用编辑和上传功能。
+
+| 方法 | 返回值 |
+| --- | --- |
+| `hexIota.readOtherHandIota()` | 另一只手中物品的 `{type, snbt}`，读取失败时返回 `nil, errorCode` |
+| `hexIota.writeOtherHandIota(value)` | 写入成功时返回 `true`，物品拒绝写入时返回 `false, errorCode` |
+
+每次调用都会在服务端确认当前携带这台掌上电脑的在线玩家，并根据这台电脑所在的手确定目标。普通电脑或海龟调用会抛出 `not_pocket_computer`。掌上电脑放在讲台上、掉在地上或不再由在线玩家携带时，会抛出 `pocket_not_carried_by_player`。电脑在背包中但没拿在任何一只手时，会抛出 `pocket_not_in_hand`。另一只手为空时返回 `empty_slot`，普通物品返回 `not_iota_holder`，封印焦点通常返回 `item_rejected_iota`。写入沿用上面的 Iota 格式和类型限制，无效数据会抛出 Lua 错误。
+
+```lua
+local iota, err = hexIota.readOtherHandIota()
+if not iota then error(err) end
+print(iota.type, iota.snbt)
+
+term.write("请换上要写入的焦点，然后按 Enter。")
+read()
+local ok, reason = hexIota.writeOtherHandIota(iota)
+if not ok then error(reason) end
+```
+
+### 掌上电脑施法
+
+从 1.0.6 起，`hexIota.cast(value)` 会以手持掌上电脑的玩家身份执行一个 Iota 列表。`value` 使用与读写相同的 `{type, snbt}` 表，也接受 SNBT 字符串。可以直接传入从焦点读出的法术表。主副手均可持有掌上电脑，另一只手可以继续拿着焦点。多人游戏只需服务端安装本插件。
+
+```lua
+local spell, reason = hexIota.readOtherHandIota()
+if not spell then error(reason) end
+local ok, failure = hexIota.cast(spell)
+if not ok then print(failure) end
+```
+
+每次调用从空栈开始，使用玩家当前的施法范围、方块交互权限、媒质和过度施法规则。成功返回 `true`。空列表返回 `false, "empty_spell"`，其他 Iota 返回 `false, "expected_spell_list"`。运行中的失误、媒质不足或未满足卓越法术条件会返回 `false` 和错误码，失误细节仍会由 Hex Casting 显示给玩家。法术失败前已经生效的动作会保留。无效 SNBT 和不支持的 Iota 类型会抛出 Lua 错误，支持的输入类型与写入相同。
+
 ## 构建
 
 项目 `libs/` 中的 Hex Casting JAR 仅作开发期 API 依赖。构建时 Gradle 会从 SquidDev Maven 取得 CC:Tweaked API 和 Forge 实现。依照本机环境约定，将 Java 与 Gradle 缓存放在 `D:\ENV`：
