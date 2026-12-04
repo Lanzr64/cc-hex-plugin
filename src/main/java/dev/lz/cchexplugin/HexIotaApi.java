@@ -86,9 +86,9 @@ public final class HexIotaApi implements ILuaAPI {
     }
 
     @LuaFunction(mainThread = true)
-    public final Object[] cast(IArguments args) throws LuaException {
+    public final Object[] cast(Map<?, ?> spell) throws LuaException {
         HandTarget target = otherHandTarget();
-        return PocketCastEnv.cast(target.player(), HexUtils.otherHand(target.hand()), snbt(args.get(0)));
+        return PocketCastEnv.cast(target.player(), HexUtils.otherHand(target.hand()), snbt(spell));
     }
 
     private HandTarget otherHandTarget() throws LuaException {
@@ -106,9 +106,13 @@ public final class HexIotaApi implements ILuaAPI {
 
     private static String snbt(Object value) throws LuaException {
         if (value instanceof String string) return string;
-        if (value instanceof Map<?, ?> table && table.get("snbt") instanceof String string)
-            return string;
+        if (value instanceof Map<?, ?> table) return snbt(table);
         throw new LuaException("invalid_iota_argument: expected SNBT string or readIota result table");
+    }
+
+    private static String snbt(Map<?, ?> table) throws LuaException {
+        if (table.get("snbt") instanceof String string) return string;
+        throw new LuaException("invalid_iota_argument: expected table.snbt to be a string");
     }
 
     private Object[] write(String inventoryName, int slot, String snbt, boolean simulate)

@@ -73,7 +73,7 @@ if not ok then error(reason) end
 
 ### 掌上电脑施法
 
-从 1.0.6 起，`hexIota.cast(value)` 会以手持掌上电脑的玩家身份执行一个 Iota 列表。`value` 使用与读写相同的 `{type, snbt}` 表，也接受 SNBT 字符串。可以直接传入从焦点读出的法术表。主副手均可持有掌上电脑，另一只手可以继续拿着焦点。多人游戏只需服务端安装本插件。
+`hexIota.cast(spell)` 会以手持掌上电脑的玩家身份执行一个 Iota 列表。从 1.0.7 起，`spell` 必须是与 `writeIota` 的值参数同格式的 `{type, snbt}` 表。可以直接传入 `readIota()` 或 `readOtherHandIota()` 返回的表。主副手均可持有掌上电脑，另一只手可以继续拿着焦点。多人游戏只需服务端安装本插件。
 
 ```lua
 local spell, reason = hexIota.readOtherHandIota()
