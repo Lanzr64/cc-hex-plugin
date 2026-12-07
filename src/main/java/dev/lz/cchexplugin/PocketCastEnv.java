@@ -37,9 +37,9 @@ final class PocketCastEnv extends PlayerBasedCastEnv {
         };
     }
 
-    static Object[] cast(ServerPlayer player, InteractionHand hand, String snbt) throws LuaException {
+    static Object[] cast(ServerPlayer player, InteractionHand hand, Object value) throws LuaException {
         if (player.isSpectator()) return new Object[] { false, "spectator_cannot_cast" };
-        if (!(IotaService.parse(snbt, player.serverLevel()) instanceof ListIota spell))
+        if (!(IotaLuaCodec.fromLua(value, player.serverLevel()) instanceof ListIota spell))
             return new Object[] { false, "expected_spell_list" };
         List<Iota> instructions = new ArrayList<>();
         spell.getList().forEach(instructions::add);

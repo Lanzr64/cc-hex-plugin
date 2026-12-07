@@ -59,12 +59,12 @@ public final class HexIotaApi implements ILuaAPI {
 
     @LuaFunction(mainThread = true)
     public final Object[] canWriteIota(IArguments args) throws LuaException {
-        return write(args.getString(0), args.getInt(1), snbt(args.get(2)), true);
+        return write(args.getString(0), args.getInt(1), args.get(2), true);
     }
 
     @LuaFunction(mainThread = true)
     public final Object[] writeIota(IArguments args) throws LuaException {
-        return write(args.getString(0), args.getInt(1), snbt(args.get(2)), false);
+        return write(args.getString(0), args.getInt(1), args.get(2), false);
     }
 
     @LuaFunction(mainThread = true)
@@ -79,7 +79,7 @@ public final class HexIotaApi implements ILuaAPI {
         HandTarget target = otherHandTarget();
         ServerPlayer player = target.player();
         InteractionHand hand = target.hand();
-        return IotaService.write(player.getItemInHand(hand), player.serverLevel(), snbt(args.get(0)), false, updated -> {
+        return IotaService.write(player.getItemInHand(hand), player.serverLevel(), args.get(0), false, updated -> {
             player.setItemInHand(hand, updated);
             player.getInventory().setChanged();
         });
@@ -88,7 +88,7 @@ public final class HexIotaApi implements ILuaAPI {
     @LuaFunction(mainThread = true)
     public final Object[] cast(Map<?, ?> spell) throws LuaException {
         HandTarget target = otherHandTarget();
-        return PocketCastEnv.cast(target.player(), HexUtils.otherHand(target.hand()), snbt(spell));
+        return PocketCastEnv.cast(target.player(), HexUtils.otherHand(target.hand()), spell);
     }
 
     private HandTarget otherHandTarget() throws LuaException {
@@ -104,18 +104,7 @@ public final class HexIotaApi implements ILuaAPI {
         throw new LuaException("pocket_not_in_hand");
     }
 
-    private static String snbt(Object value) throws LuaException {
-        if (value instanceof String string) return string;
-        if (value instanceof Map<?, ?> table) return snbt(table);
-        throw new LuaException("invalid_iota_argument: expected SNBT string or readIota result table");
-    }
-
-    private static String snbt(Map<?, ?> table) throws LuaException {
-        if (table.get("snbt") instanceof String string) return string;
-        throw new LuaException("invalid_iota_argument: expected table.snbt to be a string");
-    }
-
-    private Object[] write(String inventoryName, int slot, String snbt, boolean simulate)
+    private Object[] write(String inventoryName, int slot, Object value, boolean simulate)
         throws LuaException {
         InventoryTarget target = inventory(inventoryName);
         IItemHandler handler = target.handler();
@@ -123,7 +112,7 @@ public final class HexIotaApi implements ILuaAPI {
         if (!(handler instanceof IItemHandlerModifiable mutable))
             return new Object[] { false, "inventory_read_only" };
         ItemStack stack = handler.getStackInSlot(index);
-        return IotaService.write(stack, target.level(), snbt, simulate, updated -> {
+        return IotaService.write(stack, target.level(), value, simulate, updated -> {
             mutable.setStackInSlot(index, updated);
             target.markChanged().run();
         });

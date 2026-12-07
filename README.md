@@ -34,7 +34,7 @@
 
 | 方法 | 返回值 |
 | --- | --- |
-| `hexIota.readIota(inventoryName, slot)` | `{ type = "modid:type", snbt = "{...}" }`，失败时 `nil, errorCode` |
+| `hexIota.readIota(inventoryName, slot)` | Lua Iota 值或按索引排列的列表，失败时 `nil, errorCode` |
 | `hexIota.getIotaType(inventoryName, slot)` | 类型 ID，失败时 `nil, errorCode` |
 | `hexIota.isIotaHolder(inventoryName, slot)` | 此槽位是否是 Hex Iota 容器 |
 | `hexIota.canWriteIota(inventoryName, slot, value)` | `true` 或 `false, errorCode`；不修改物品 |
@@ -44,14 +44,16 @@
 
 ```lua
 local iota, err = hexIota.readIota("left", 1)
-if not iota then error(err) end
+if iota == nil then error(err) end
 
 local ok, reason = hexIota.writeIota("right", 3, iota)
 if not ok then error(reason) end
-print("已复制", iota.type)
+print("已复制", hexIota.getIotaType("right", 3))
 ```
 
-`value` 可以是 `readIota` 返回的 `{type, snbt}` 表，也可以直接是其中的 `snbt` 字符串。`snbt` 是 Hex Casting 序列化后的完整 Iota NBT。读取支持已安装模组能够反序列化的 Iota；写入支持基础的 null、garbage、数字、布尔、向量、图案和由这些值组成的列表。其他类型会返回 `unsupported_iota_type`，避免通过原始 NBT 伪造扩展模组的受限数据。写入限制输入长度为 262144 字符。此表与 Ducky Peripherals 接受的 Lua Iota 表结构不同。
+从 1.0.12 起，读取的列表递归转换为从 1 开始的 Lua 数组，嵌套列表保留层级。图案返回 `{startDir = "EAST", angles = "qaq"}`，数字和布尔值返回 Lua 基础值，向量返回 `{x, y, z}`，空值和垃圾值分别返回 `{null = true}`、`{garbage = true}`，因此列表里的每一项都有对应的值。其他扩展 Iota 以单项 `{type, snbt}` 表表示。
+
+写入和施法直接接受这些 Lua 值。旧版 `{type, snbt}` 表及写入用的 SNBT 字符串也可继续使用。写入支持基础的 null、garbage、数字、布尔、向量、图案和由这些值组成的列表，其他类型会返回 `unsupported_iota_type`。无效、稀疏或混合键列表会抛出参数错误。SNBT 输入长度限制为 262144 字符，结构化输入受 Hex Casting 的序列化大小限制。
 
 ### 掌上电脑读写另一只手
 
@@ -59,15 +61,15 @@ print("已复制", iota.type)
 
 | 方法 | 返回值 |
 | --- | --- |
-| `hexIota.readOtherHandIota()` | 另一只手中物品的 `{type, snbt}`，读取失败时返回 `nil, errorCode` |
+| `hexIota.readOtherHandIota()` | 另一只手中物品的 Lua Iota 值或列表，读取失败时返回 `nil, errorCode` |
 | `hexIota.writeOtherHandIota(value)` | 写入成功时返回 `true`，物品拒绝写入时返回 `false, errorCode` |
 
 每次调用都会在服务端确认当前携带这台掌上电脑的在线玩家，并根据这台电脑所在的手确定目标。普通电脑或海龟调用会抛出 `not_pocket_computer`。掌上电脑放在讲台上、掉在地上或不再由在线玩家携带时，会抛出 `pocket_not_carried_by_player`。电脑在背包中但没拿在任何一只手时，会抛出 `pocket_not_in_hand`。另一只手为空时返回 `empty_slot`，普通物品返回 `not_iota_holder`，封印焦点通常返回 `item_rejected_iota`。写入沿用上面的 Iota 格式和类型限制，无效数据会抛出 Lua 错误。
 
 ```lua
 local iota, err = hexIota.readOtherHandIota()
-if not iota then error(err) end
-print(iota.type, iota.snbt)
+if iota == nil then error(err) end
+print(textutils.serialize(iota))
 
 term.write("请换上要写入的焦点，然后按 Enter。")
 read()
@@ -77,7 +79,7 @@ if not ok then error(reason) end
 
 ### 掌上电脑施法
 
-`hexIota.cast(spell)` 会以手持掌上电脑的玩家身份执行一个 Iota 列表。从 1.0.7 起，`spell` 必须是与 `writeIota` 的值参数同格式的 `{type, snbt}` 表。可以直接传入 `readIota()` 或 `readOtherHandIota()` 返回的表。主副手均可持有掌上电脑，另一只手可以继续拿着焦点。多人游戏只需服务端安装本插件。
+`hexIota.cast(spell)` 会以手持掌上电脑的玩家身份执行一个 Iota 列表。`spell` 接受与写入一致的结构化 Lua 列表，也接受旧版 `{type, snbt}` 表。可以直接传入 `readIota()` 或 `readOtherHandIota()` 返回的列表。主副手均可持有掌上电脑，另一只手可以继续拿着焦点。多人游戏只需服务端安装本插件。
 
 ```lua
 local spell, reason = hexIota.readOtherHandIota()

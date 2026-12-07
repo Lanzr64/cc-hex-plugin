@@ -18,7 +18,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 final class IotaService {
@@ -27,6 +26,12 @@ final class IotaService {
     private IotaService() {}
 
     static Object[] read(ItemStack stack, ServerLevel level) {
+        Object[] result = readValue(stack, level);
+        if (result[0] == null) return result;
+        return new Object[] { IotaLuaCodec.toLua((Iota) result[0]) };
+    }
+
+    private static Object[] readValue(ItemStack stack, ServerLevel level) {
         if (stack.isEmpty()) return failRead("empty_slot");
         ADIotaHolder holder = IXplatAbstractions.INSTANCE.findDataHolder(stack);
         if (holder == null) return failRead("not_iota_holder");
@@ -42,23 +47,20 @@ final class IotaService {
         try {
             Iota decoded = IotaType.deserialize(tag, level);
             if (decoded == null || decoded.getType() != type) return failRead("invalid_iota");
+            return new Object[] { decoded };
         } catch (RuntimeException ex) {
             return failRead("invalid_iota");
         }
-        ResourceLocation id = HexIotaTypes.REGISTRY.getKey(type);
-        if (id == null) return failRead("invalid_iota");
-        return new Object[] { Map.of("type", id.toString(), "snbt", tag.toString()) };
     }
 
     static Object[] type(ItemStack stack, ServerLevel level) {
-        Object[] result = read(stack, level);
+        Object[] result = readValue(stack, level);
         if (result[0] == null) return result;
-        @SuppressWarnings("unchecked")
-        Map<String, String> data = (Map<String, String>) result[0];
-        return new Object[] { data.get("type") };
+        ResourceLocation id = HexIotaTypes.REGISTRY.getKey(((Iota) result[0]).getType());
+        return id == null ? failRead("invalid_iota") : new Object[] { id.toString() };
     }
 
-    static Object[] write(ItemStack original, ServerLevel level, String snbt, boolean simulate,
+    static Object[] write(ItemStack original, ServerLevel level, Object value, boolean simulate,
                           Consumer<ItemStack> commit)
         throws LuaException {
         if (original.isEmpty()) return failWrite("empty_slot");
@@ -67,7 +69,7 @@ final class IotaService {
         ItemStack copy = original.copy();
         ADIotaHolder holder = IXplatAbstractions.INSTANCE.findDataHolder(copy);
         if (holder == null) return failWrite("not_iota_holder");
-        Iota iota = parse(snbt, level);
+        Iota iota = IotaLuaCodec.fromLua(value, level);
         if (!holder.writeIota(iota, true)) return failWrite("item_rejected_iota");
         if (simulate) return new Object[] { true };
         if (!holder.writeIota(iota, false)) return failWrite("item_rejected_iota");
