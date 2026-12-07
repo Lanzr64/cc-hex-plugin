@@ -84,6 +84,10 @@ final class UploadFileBrowser extends Screen {
         return previousFocus;
     }
 
+    Path directory() {
+        return directory;
+    }
+
     private void loadWorkspace(Component previousError, boolean initial) {
         loading = true;
         upload.active = false;

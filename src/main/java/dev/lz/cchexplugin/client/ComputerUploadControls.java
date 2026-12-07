@@ -7,6 +7,7 @@ import dev.lz.cchexplugin.CcHexPlugin;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,6 +23,9 @@ import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -29,6 +33,8 @@ import java.util.List;
 public final class ComputerUploadControls {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Component OPEN_BUTTON = Component.translatable("gui.cc_hex_plugin.upload.open");
+    private static final Component MAP_BUTTON = Component.translatable("gui.cc_hex_plugin.upload.hex_map");
+    private static final Component AUTO_MAP = Component.translatable("gui.cc_hex_plugin.upload.auto_hex_map");
     private static final Component EDITOR_BUTTON = Component.translatable("gui.cc_hex_plugin.editor.open");
     private static final int BUTTON_HEIGHT = 20;
     private static final int GAP = 6;
@@ -63,28 +69,55 @@ public final class ComputerUploadControls {
 
         var font = computer.getMinecraft().font;
         int uploadWidth = font.width(OPEN_BUTTON) + 16;
+        int uploadRowWidth = uploadWidth + ROW_GAP + font.width(MAP_BUTTON) + 16;
         boolean withEditor = DesktopEditor.isAvailable();
-        int width = withEditor ? Math.max(uploadWidth, font.width(EDITOR_BUTTON) + 16) : uploadWidth;
-        ActionArea area = actionArea(computer, width, withEditor ? 2 : 1);
+        int width = Math.max(uploadRowWidth, font.width(AUTO_MAP) + 24);
+        if (withEditor) width = Math.max(width, font.width(EDITOR_BUTTON) + 16);
+        ActionArea area = actionArea(computer, width, withEditor ? 3 : 2);
         if (area == null && withEditor) {
             withEditor = false;
-            area = actionArea(computer, uploadWidth, 1);
+            area = actionArea(computer, width, 2);
         }
         if (area == null) return;
 
+        int fileButtonWidth = area.compact() ? BUTTON_HEIGHT : uploadWidth;
         event.addListener(Button.builder(area.compact() ? Component.literal("↑") : OPEN_BUTTON,
                 button -> openBrowser(computer))
-            .bounds(area.x(), area.y(), area.width(), BUTTON_HEIGHT)
+            .bounds(area.x(), area.y(), fileButtonWidth, BUTTON_HEIGHT)
             .createNarration(ignored -> Component.translatable("gui.narrate.button", OPEN_BUTTON))
             .tooltip(Tooltip.create(Component.translatable(
                 "gui.cc_hex_plugin.upload.shortcut", OPEN_UPLOAD.getTranslatedKeyMessage()
             )))
             .build());
+        event.addListener(Button.builder(area.compact() ? Component.literal("M") : MAP_BUTTON,
+                button -> uploadHexMap(computer))
+            .bounds(area.x() + fileButtonWidth + ROW_GAP, area.y(),
+                area.width() - fileButtonWidth - ROW_GAP, BUTTON_HEIGHT)
+            .createNarration(ignored -> Component.translatable("gui.narrate.button", MAP_BUTTON))
+            .tooltip(Tooltip.create(MAP_BUTTON))
+            .build());
+        Checkbox automatic = new Checkbox(area.x(), area.y() + BUTTON_HEIGHT + ROW_GAP,
+            area.width(), BUTTON_HEIGHT, AUTO_MAP, HexMapUploads.enabled(computer.getMinecraft()), !area.compact()) {
+            @Override
+            public void onPress() {
+                super.onPress();
+                try {
+                    HexMapUploads.setEnabled(computer.getMinecraft(), selected());
+                } catch (IOException e) {
+                    LOGGER.warn("Could not save automatic hexMap upload setting", e);
+                    super.onPress();
+                    computer.getMinecraft().player.displayClientMessage(Component.translatable(
+                        "gui.cc_hex_plugin.upload.auto_save_failed"), false);
+                }
+            }
+        };
+        automatic.setTooltip(Tooltip.create(AUTO_MAP));
+        event.addListener(automatic);
         if (withEditor) {
             boolean compact = area.compact();
             Component label = compact ? Component.literal("✎") : EDITOR_BUTTON;
             event.addListener(Button.builder(label, button -> openEditor(computer, button, label, compact))
-                .bounds(area.x(), area.y() + BUTTON_HEIGHT + ROW_GAP, area.width(), BUTTON_HEIGHT)
+                .bounds(area.x(), area.y() + 2 * (BUTTON_HEIGHT + ROW_GAP), area.width(), BUTTON_HEIGHT)
                 .createNarration(ignored -> Component.translatable("gui.narrate.button", EDITOR_BUTTON))
                 .tooltip(Tooltip.create(EDITOR_BUTTON))
                 .build());
@@ -103,12 +136,17 @@ public final class ComputerUploadControls {
         if (rightSpace >= width + 2) {
             return new ActionArea(right + gap(rightSpace - width), y, width, false);
         }
+        int compactWidth = 2 * BUTTON_HEIGHT + ROW_GAP;
+        if (rightSpace >= compactWidth + 2) {
+            return new ActionArea(right + gap(rightSpace - compactWidth), y, compactWidth, true);
+        }
         if (bottomSpace >= stackHeight + 2 && computer.width >= width + 2) {
             int x = Math.max(1, Math.min(left, computer.width - width - 1));
             return new ActionArea(x, bottom + gap(bottomSpace - stackHeight), width, false);
         }
-        if (rightSpace >= BUTTON_HEIGHT + 2) {
-            return new ActionArea(right + gap(rightSpace - BUTTON_HEIGHT), y, BUTTON_HEIGHT, true);
+        if (bottomSpace >= stackHeight + 2 && computer.width >= compactWidth + 2) {
+            int x = Math.max(1, Math.min(left, computer.width - compactWidth - 1));
+            return new ActionArea(x, bottom + gap(bottomSpace - stackHeight), compactWidth, true);
         }
         return null;
     }
@@ -190,7 +228,8 @@ public final class ComputerUploadControls {
 
     @SubscribeEvent
     public static void tickBrowser(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && browser != null) browser.tick();
+        if (event.phase != TickEvent.Phase.END) return;
+        if (browser != null) browser.tick();
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -240,6 +279,21 @@ public final class ComputerUploadControls {
         browser.init(minecraft, computer.width, computer.height);
     }
 
+    private static void uploadHexMap(AbstractComputerScreen<?> computer) {
+        Minecraft minecraft = computer.getMinecraft();
+        if (minecraft.screen != computer || minecraft.player == null
+            || minecraft.player.containerMenu != computer.getMenu()) return;
+        Path map = CompilerWorkspace.directory(minecraft).resolve("hexMap");
+        if (available(minecraft, map)) computer.onFilesDrop(List.of(map));
+    }
+
+    private static boolean available(Minecraft minecraft, Path file) {
+        if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(file)) return true;
+        minecraft.player.displayClientMessage(Component.translatable(
+            "gui.cc_hex_plugin.upload.file_unavailable", file.toString()), false);
+        return false;
+    }
+
     static void closeBrowser(UploadFileBrowser active) {
         if (browser != active) return;
         browser = null;
@@ -258,7 +312,10 @@ public final class ComputerUploadControls {
             closeBrowser(active);
             return;
         }
+        Path map = active.directory().resolve("hexMap");
+        boolean sendMap = HexMapUploads.enabled(minecraft) && HexMapUploads.hasEdits(map) && !map.equals(selected);
+        if (sendMap && !available(minecraft, map)) return;
         closeBrowser(active);
-        computer.onFilesDrop(List.of(selected));
+        computer.onFilesDrop(sendMap ? List.of(map, selected) : List.of(selected));
     }
 }

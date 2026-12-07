@@ -1,5 +1,8 @@
 {
   "gui.cc_hex_plugin.upload.open": "Upload file",
+  "gui.cc_hex_plugin.upload.hex_map": "Upload hexMap",
+  "gui.cc_hex_plugin.upload.auto_hex_map": "Automatically upload hexMap updates",
+  "gui.cc_hex_plugin.upload.auto_save_failed": "Could not save automatic upload settings.",
   "gui.cc_hex_plugin.editor.open": "Open Editor",
   "gui.cc_hex_plugin.editor.opening": "Opening…",
   "gui.cc_hex_plugin.editor.failed": "Could not start HexCast Editor. See the client log for details.",

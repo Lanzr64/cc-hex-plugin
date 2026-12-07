@@ -1,5 +1,8 @@
 {
   "gui.cc_hex_plugin.upload.open": "上传文件",
+  "gui.cc_hex_plugin.upload.hex_map": "上传 hexMap",
+  "gui.cc_hex_plugin.upload.auto_hex_map": "自动上传更新 hexMap",
+  "gui.cc_hex_plugin.upload.auto_save_failed": "无法保存自动上传设置。",
   "gui.cc_hex_plugin.editor.open": "打开编辑器",
   "gui.cc_hex_plugin.editor.opening": "正在打开…",
   "gui.cc_hex_plugin.editor.failed": "无法启动 HexCast 编辑器。详情见客户端日志。",

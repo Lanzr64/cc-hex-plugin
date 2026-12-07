@@ -49,6 +49,7 @@ final class HexMapFile {
             throw new IOException("hexMap changed since it was read");
         }
         CompilerWorkspace.writeText(file, edited.source(), before.existed());
+        if (!before.existed() || !before.source().equals(edited.source())) HexMapUploads.recordEdit(file);
         return new Snapshot(edited.source(), true, edited.firstField(), edited.fields());
     }
 

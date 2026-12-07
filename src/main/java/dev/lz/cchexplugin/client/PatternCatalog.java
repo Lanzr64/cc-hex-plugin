@@ -58,9 +58,8 @@ final class PatternCatalog {
         var key = ResourceKey.create(registry.key(), id);
         var action = registry.getHolder(key).orElse(null);
         if (action == null) return null;
-        // Some 0.11.1 prereleases omit the action tag. A large scroll with an op ID still supplies its signature.
-        var perWorld = HexTags.Actions.PER_WORLD_PATTERN;
-        if (!action.is(perWorld) && registry.getTag(perWorld).filter(tagged -> tagged.size() > 0).isPresent()) return null;
+        // Addons may omit the per-world action tag. The scroll's registered op ID and
+        // stored pattern still identify the world-specific strokes to record.
 
         var patternTag = tag.getCompound(ItemScroll.TAG_PATTERN);
         if (!HexPattern.isPattern(patternTag)) return null;
