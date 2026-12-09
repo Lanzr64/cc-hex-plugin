@@ -9,6 +9,8 @@
   "gui.cc_hex_plugin.upload.shortcut": "打开文件上传（%s）",
   "gui.cc_hex_plugin.upload.title": "上传 hex 文件",
   "gui.cc_hex_plugin.upload.search": "搜索文件或目录",
+  "gui.cc_hex_plugin.upload.remember_search": "记住搜索内容",
+  "gui.cc_hex_plugin.upload.search_save_failed": "无法保存上传搜索设置。",
   "gui.cc_hex_plugin.upload.no_results": "没有匹配的文件或目录。",
   "gui.cc_hex_plugin.upload.file_count": "显示 %s 个文件",
   "gui.cc_hex_plugin.upload.loading": "正在读取工作区…",

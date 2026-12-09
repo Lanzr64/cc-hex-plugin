@@ -9,6 +9,8 @@
   "gui.cc_hex_plugin.upload.shortcut": "Open file upload (%s)",
   "gui.cc_hex_plugin.upload.title": "Upload hex files",
   "gui.cc_hex_plugin.upload.search": "Search files or folders",
+  "gui.cc_hex_plugin.upload.remember_search": "Remember search",
+  "gui.cc_hex_plugin.upload.search_save_failed": "Could not save upload search settings.",
   "gui.cc_hex_plugin.upload.no_results": "No matching files or folders.",
   "gui.cc_hex_plugin.upload.file_count": "Files shown: %s",
   "gui.cc_hex_plugin.upload.loading": "Reading workspace…",

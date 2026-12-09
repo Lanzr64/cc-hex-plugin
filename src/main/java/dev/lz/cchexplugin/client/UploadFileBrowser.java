@@ -6,6 +6,7 @@ import dan200.computercraft.shared.computer.core.ComputerFamily;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -33,7 +34,7 @@ final class UploadFileBrowser extends Screen {
     private static final int PADDING = 12;
     private static final int SEARCH_TOP = 29;
     private static final int SEARCH_HEIGHT = 18;
-    private static final int LIST_TOP = 51;
+    private static final int LIST_TOP = 75;
     private static final int FOOTER_HEIGHT = 35;
     private static final int ROW_HEIGHT = 13;
     private static final int BUTTON_HEIGHT = 17;
@@ -51,12 +52,15 @@ final class UploadFileBrowser extends Screen {
     private final Path directory;
     private final GuiEventListener previousFocus;
     private final Palette palette;
+    private final Path searchSettingsFile;
     private final Set<Path> expanded = new HashSet<>();
     private final Set<Path> collapsedResults = new HashSet<>();
     private List<WorkspaceEntry> entries = List.of();
     private Path selected;
     private Component error;
     private String query = "";
+    private boolean rememberSearch;
+    private boolean searchSettingsChanged;
     private boolean started;
     private boolean loading;
     private FileList list;
@@ -74,6 +78,11 @@ final class UploadFileBrowser extends Screen {
         this.directory = directory.toAbsolutePath().normalize();
         this.previousFocus = previousFocus;
         this.palette = computer.getMenu().getFamily() == ComputerFamily.ADVANCED ? ADVANCED : NORMAL;
+        this.searchSettingsFile = computer.getMinecraft().gameDirectory.toPath()
+            .resolve("config/cc-hex-plugin-upload-search.json");
+        var settings = UploadSearchSettings.load(searchSettingsFile);
+        this.rememberSearch = settings.enabled();
+        this.query = settings.query();
     }
 
     AbstractComputerScreen<?> computer() {
@@ -189,17 +198,27 @@ final class UploadFileBrowser extends Screen {
             panelWidth - 2 * PADDING - 20, 12, label("search")));
         search.setBordered(false);
         search.setTextColor(TEXT);
-        search.setMaxLength(256);
+        search.setMaxLength(UploadSearchSettings.MAX_QUERY_LENGTH);
         search.setHint(label("search"));
         search.setValue(query);
         search.setResponder(value -> {
             query = value;
+            if (rememberSearch) searchSettingsChanged = true;
             collapsedResults.clear();
             list.loadFiles(true);
         });
 
         list = addRenderableWidget(new FileList());
         list.loadFiles(false);
+        addRenderableWidget(new Checkbox(left + PADDING, top + SEARCH_TOP + SEARCH_HEIGHT + 3,
+            panelWidth - 2 * PADDING, 20, label("remember_search"), rememberSearch) {
+            @Override
+            public void onPress() {
+                super.onPress();
+                rememberSearch = selected();
+                searchSettingsChanged = true;
+            }
+        });
         addRenderableWidget(cancel);
         addRenderableWidget(upload);
         setInitialFocus(search);
@@ -229,6 +248,17 @@ final class UploadFileBrowser extends Screen {
     @Override
     public void onClose() {
         ComputerUploadControls.closeBrowser(this);
+    }
+
+    void saveSearch() {
+        if (!searchSettingsChanged) return;
+        try {
+            new UploadSearchSettings(rememberSearch, query).save(searchSettingsFile);
+            searchSettingsChanged = false;
+        } catch (IOException e) {
+            LOGGER.warn("Could not save upload search settings", e);
+            if (minecraft.player != null) minecraft.player.displayClientMessage(label("search_save_failed"), false);
+        }
     }
 
     @Override

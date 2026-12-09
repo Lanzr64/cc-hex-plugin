@@ -194,7 +194,11 @@ public final class ComputerUploadControls {
 
     @SubscribeEvent
     public static void discardBrowser(ScreenEvent.Closing event) {
-        if (browserFor(event.getScreen()) != null) browser = null;
+        UploadFileBrowser active = browserFor(event.getScreen());
+        if (active != null) {
+            active.saveSearch();
+            browser = null;
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -296,6 +300,7 @@ public final class ComputerUploadControls {
 
     static void closeBrowser(UploadFileBrowser active) {
         if (browser != active) return;
+        active.saveSearch();
         browser = null;
 
         AbstractComputerScreen<?> computer = active.computer();
