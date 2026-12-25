@@ -22,6 +22,7 @@ import java.util.function.Consumer;
 
 final class IotaService {
     private static final int MAX_SNBT_LENGTH = 262_144;
+    private static final ResourceLocation ITEM_TYPE = new ResourceLocation("moreiotas", "item_type");
 
     private IotaService() {}
 
@@ -92,11 +93,13 @@ final class IotaService {
     }
 
     private static Iota decode(CompoundTag tag, ServerLevel level, int depth) throws LuaException {
-        if (depth > 16) throw new LuaException("unsupported_iota_type");
-        IotaType<?> type = IotaType.getTypeFromTag(tag);
+        if (depth > 16) throw new LuaException("invalid_iota_snbt: Iota list is too deeply nested");
+        ResourceLocation id = ResourceLocation.tryParse(tag.getString(HexIotaTypes.KEY_TYPE));
         Tag data = tag.get(HexIotaTypes.KEY_DATA);
-        if (type == null || data == null)
+        // Some registries return a default type for unknown keys. Never write that substitute.
+        if (id == null || !HexIotaTypes.REGISTRY.containsKey(id) || data == null)
             throw new LuaException("invalid_iota_snbt: missing or unknown type/data");
+        IotaType<?> type = HexIotaTypes.REGISTRY.get(id);
         if (type == HexIotaTypes.LIST) {
             if (!(data instanceof ListTag list))
                 throw new LuaException("invalid_iota_snbt: expected list data");
@@ -108,12 +111,13 @@ final class IotaService {
             }
             return new ListIota(elements);
         }
-        if (type != HexIotaTypes.NULL && type != HexIotaTypes.GARBAGE && type != HexIotaTypes.DOUBLE
-            && type != HexIotaTypes.BOOLEAN && type != HexIotaTypes.VEC3 && type != HexIotaTypes.PATTERN)
-            throw new LuaException("unsupported_iota_type");
+        // Use the registered decoder directly so a failed decode cannot silently become null or garbage.
         Iota iota = type.deserialize(data, level);
         if (iota == null || iota.getType() != type)
             throw new LuaException("invalid_iota_snbt: data does not match type");
+        // A missing registry entry can deserialize as air. Require the exact saved identifier.
+        if (ITEM_TYPE.equals(id) && !data.equals(iota.serialize()))
+            throw new LuaException("invalid_iota_snbt: unknown or malformed block/item type");
         return iota;
     }
 

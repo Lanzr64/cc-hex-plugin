@@ -55,7 +55,11 @@ print("已复制", hexIota.getIotaType("right", 3))
 
 从 1.0.12 起，读取的列表递归转换为从 1 开始的 Lua 数组，嵌套列表保留层级。图案返回 `{startDir = "EAST", angles = "qaq"}`，数字和布尔值返回 Lua 基础值，向量返回 `{x, y, z}`，空值和垃圾值分别返回 `{null = true}`、`{garbage = true}`，因此列表里的每一项都有对应的值。其他扩展 Iota 以单项 `{type, snbt}` 表表示。
 
-写入和施法直接接受这些 Lua 值。旧版 `{type, snbt}` 表及写入用的 SNBT 字符串也可继续使用。写入支持基础的 null、garbage、数字、布尔、向量、图案和由这些值组成的列表，其他类型会返回 `unsupported_iota_type`。无效、稀疏或混合键列表会抛出参数错误。SNBT 输入长度限制为 262144 字符，结构化输入受 Hex Casting 的序列化大小限制。
+写入和施法直接接受这些 Lua 值。旧版 `{type, snbt}` 表及写入用的 SNBT 字符串也可继续使用。写入支持基础的 null、garbage、数字、布尔、向量、图案和由这些值组成的列表。无效、稀疏或混合键列表会抛出参数错误。SNBT 输入长度限制为 262144 字符，结构化输入受 Hex Casting 的序列化大小限制。
+
+从 1.0.16 起，库存写入、手持写入和施法共用的解析器接受服务端已注册的所有 Iota 类型，包括嵌套列表中的扩展值。将读取到的 `{type, snbt}` 原样传回即可。实际类型由 SNBT 中的 `hexcasting:type` 决定。找不到对应类型、数据无效或引用失效导致解析失败时，插件会报 `invalid_iota_snbt`，不会提交这次写入。MoreIotas 方块和物品类型仍会校验标识符，避免缺失的注册项变成空气。
+
+多人服请注意，程序也能自行构造 SNBT，调用各模组注册的反序列化逻辑。插件不验证数据是否来自之前的读取。请只在信任玩家和脚本的环境中启用此版本。
 
 ### 掌上电脑读写另一只手
 
@@ -90,7 +94,7 @@ local ok, failure = hexIota.cast(spell)
 if not ok then print(failure) end
 ```
 
-每次调用从空栈开始，使用玩家当前的施法范围、方块交互权限、媒质和过度施法规则。成功返回 `true`。空列表返回 `false, "empty_spell"`，其他 Iota 返回 `false, "expected_spell_list"`。运行中的失误、媒质不足或未满足卓越法术条件会返回 `false` 和错误码，失误细节仍会由 Hex Casting 显示给玩家。法术失败前已经生效的动作会保留。无效 SNBT 和不支持的 Iota 类型会抛出 Lua 错误，支持的输入类型与写入相同。
+每次调用从空栈开始，使用玩家当前的施法范围、方块交互权限、媒质和过度施法规则。成功返回 `true`。空列表返回 `false, "empty_spell"`，其他 Iota 返回 `false, "expected_spell_list"`。运行中的失误、媒质不足或未满足卓越法术条件会返回 `false` 和错误码，失误细节仍会由 Hex Casting 显示给玩家。法术失败前已经生效的动作会保留。无效 SNBT 和未注册的 Iota 类型会抛出 Lua 错误，支持的输入类型与写入相同。
 
 ## 构建
 
